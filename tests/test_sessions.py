@@ -45,6 +45,7 @@ class FakeSessionClient:
 
     def __init__(self):
         self.counter = 0
+        self.deleted = []
 
     async def create_session(self):
         self.counter += 1
@@ -53,6 +54,9 @@ class FakeSessionClient:
     async def create_chat(self, model="", chat_mode="normal"):
         self.counter += 1
         return f"c{self.counter}"
+
+    async def delete_session(self, session_id):
+        self.deleted.append(session_id)
 
 
 def make_acct(i):
@@ -263,6 +267,34 @@ def test_forget_alias_keeps_canonical_entry():
     reg.forget("alias-f")
     assert reg.get("alias-f") is None
     assert reg.get(session.id) is session
+
+
+def test_forget_related_removes_alias_and_canonical_entry():
+    reg = SessionRegistry(FakeSessionClient())
+    session, _ = asyncio.run(reg.obtain("alias-related"))
+    removed, keys = reg.forget_related("alias-related")
+    assert removed is session
+    assert set(keys) == {"alias-related", session.id}
+    assert reg.get("alias-related") is None
+    assert reg.get(session.id) is None
+
+
+async def test_delete_upstream_session_clears_all_local_indexes():
+    client = FakeSessionClient()
+    account = DeepSeekAccount(0, client)
+    pool = AccountPool([account])
+    session, key = await account.sessions.obtain("client-alias")
+    pool.register(0, key)
+    pool.register(0, session.id)
+    pool.index_context(key, ("turn",))
+
+    await openai_mod._delete_upstream_session(pool, account, key)
+
+    assert client.deleted == [session.id]
+    assert account.sessions.get(key) is None
+    assert account.sessions.get(session.id) is None
+    assert pool.account_for_session(key) is None
+    assert pool.account_for_session(session.id) is None
 
 
 @pytest.fixture

@@ -325,6 +325,7 @@ See [config.py](freetokenapi/config.py) for all settings. Common options:
 | `FREETOKENAPI_FILE_PARSE_TIMEOUT_SECONDS` | `300` | Total DeepSeek attachment-preparation budget, including bounded retries |
 | `FREETOKENAPI_MODEL_CONFIG_TTL_SECONDS` | `300` | Per-account DeepSeek capability cache TTL; `0` disables successful-result caching |
 | `FREETOKENAPI_SEARCH_ENABLED` | `0` | Default native-search switch; explicit request values win |
+| `FREETOKENAPI_DELETE_SESSION_AFTER_RESPONSE` | `0` | Set to `1` to delete the corresponding DeepSeek/Qwen web chat after every API response |
 | `FREETOKENAPI_CACHE_DIR` | System temp directory / `freetokenapi` | Persistent session/context and usage files |
 | `FREETOKENAPI_CACHE_DISABLED` | `0` | Set to `1` to disable persistent session caching |
 | `FREETOKENAPI_USAGE_ENABLED` | `1` | Set to `0` to disable the server's separate usage ledger |
@@ -339,6 +340,14 @@ FREETOKENAPI_USAGE_ENABLED=0
 ```
 
 This does not remove existing files or disable the in-memory Responses store. Caches may contain conversation content. Do not share `.env`, caches, or unchecked logs.
+
+To avoid leaving chats created by this service in the web account, enable:
+
+```dotenv
+FREETOKENAPI_DELETE_SESSION_AFTER_RESPONSE=1
+```
+
+The OpenAI and Anthropic protocols have no portable “the user closed this chat” signal, so this setting treats one completed API response (including the end or disconnection of a stream) as the session boundary. The service calls the provider's delete endpoint and clears the matching local session, context, and account-affinity cache. A deletion failure is logged without replacing an answer that was already generated. Web sessions cannot be reused while this is enabled, so later requests rebuild from the complete history supplied by the client and may use more time and context. The setting is not retroactive.
 
 **There is no client API-key authentication or multi-user isolation**, including on the token-management endpoint. Run only as a personal service on a trusted local machine. Do not expose it to your LAN or the internet.
 

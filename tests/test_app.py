@@ -140,6 +140,7 @@ def test_base_urls_return_lightweight_status_without_redirects(path, method):
             "adapter_features": [
                 "responses_namespace_tools", "messages_inline_instructions", "chat_completions_developer",
                 "qwen_chat_attachments", "native_web_search", "agent_tool_continuation", "deepseek_model_configs", "deepseek_file_parse_recovery",
+                "delete_session_after_response",
             ],
         }
     else:

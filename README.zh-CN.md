@@ -320,6 +320,7 @@ Responses 历史仅在进程内存中，可过期或被淘汰；重启后旧 `pr
 | `FREETOKENAPI_FILE_PARSE_TIMEOUT_SECONDS` | `300` | DeepSeek 整批附件准备总时限，包含有限重试 |
 | `FREETOKENAPI_MODEL_CONFIG_TTL_SECONDS` | `300` | 每账号 DeepSeek 能力缓存有效秒数；`0` 每次刷新 |
 | `FREETOKENAPI_SEARCH_ENABLED` | `0` | 默认原生搜索开关 |
+| `FREETOKENAPI_DELETE_SESSION_AFTER_RESPONSE` | `0` | 设为 `1`，在每次 API 响应结束后删除对应的 DeepSeek / Qwen 网页会话 |
 | `FREETOKENAPI_CACHE_DIR` | 系统临时目录下 `freetokenapi` | 会话、上下文和用量文件 |
 | `FREETOKENAPI_CACHE_DISABLED` | `0` | 设为 `1` 关闭磁盘会话缓存 |
 | `FREETOKENAPI_USAGE_ENABLED` | `1` | 设为 `0` 关闭服务端独立用量账本 |
@@ -334,6 +335,14 @@ FREETOKENAPI_USAGE_ENABLED=0
 ```
 
 这不会删除已有文件，也不会关闭 Responses 内存存储。缓存可能包含对话内容，不要分享 `.env`、缓存或未经检查的日志。
+
+如果不希望网页账号中保留由本服务创建的对话，可启用：
+
+```dotenv
+FREETOKENAPI_DELETE_SESSION_AFTER_RESPONSE=1
+```
+
+OpenAI / Anthropic 协议没有通用的“用户已关闭聊天”信号，因此这里将一次完整 API 响应（流式响应结束或连接断开）视为会话结束。服务会调用上游删除接口并清除对应的本地会话、上下文和账号关联缓存；删除失败只记录警告，不会覆盖已经生成的回答。开启后无法复用网页会话，后续请求会根据客户端传入的完整历史重建对话，因此延迟和上下文用量可能增加。配置只影响启用后的新响应，不会追溯删除历史记录。
 
 **服务没有客户端 API Key 鉴权和多用户隔离，Token 管理接口也一样。仅用于受信任本机环境，不要暴露到局域网或公网。**
 

@@ -162,6 +162,30 @@ class SessionRegistry:
         if self._store is not None:
             self._store.discard(self._session_key(session_id))
 
+    def keys(self) -> set[str]:
+        with self._lock:
+            return set(self._sessions)
+
+    def forget_related(self, session_id: str) -> tuple[Any | None, list[str]]:
+        """Forget every local key that refers to the same upstream session."""
+        with self._lock:
+            entry = self._sessions.get(session_id)
+            if entry is None:
+                return None, []
+            session = entry[0]
+            upstream_id = getattr(session, "id", None)
+            keys = [
+                key
+                for key, (candidate, _) in self._sessions.items()
+                if candidate is session or (upstream_id and getattr(candidate, "id", None) == upstream_id)
+            ]
+            for key in keys:
+                self._sessions.pop(key, None)
+        if self._store is not None:
+            for key in keys:
+                self._store.discard(self._session_key(key))
+        return session, keys
+
     def close_all(self) -> None:
         with self._lock:
             self._sessions.clear()

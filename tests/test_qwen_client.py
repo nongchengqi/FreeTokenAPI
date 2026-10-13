@@ -206,3 +206,21 @@ async def test_stop_stream():
     client.http.post = AsyncMock(return_value=resp)
     await client.stop_stream("chat1", "r1")
     client.http.post.assert_awaited_once()
+
+
+async def test_delete_session():
+    client = QwenClient()
+    resp = SimpleNamespace(status_code=200, headers={"content-type": "application/json"})
+    resp.raise_for_status = MagicMock()
+    resp.json = MagicMock(return_value={"success": True, "data": {}})
+    client.http.delete = AsyncMock(return_value=resp)
+    await client.delete_session("chat1")
+    client.http.delete.assert_awaited_once()
+    assert client.http.delete.await_args.args[0] == "/api/v2/chats/chat1"
+
+
+async def test_delete_missing_session_is_success():
+    client = QwenClient()
+    resp = SimpleNamespace(status_code=404)
+    client.http.delete = AsyncMock(return_value=resp)
+    await client.delete_session("missing")

@@ -266,3 +266,11 @@ class QwenClient:
             "/api/v2/chat/completions/stop",
             {"chat_id": chat_session_id, "response_id": response_id},
         )
+
+    async def delete_session(self, chat_session_id: str) -> None:
+        path = f"/api/v2/chats/{chat_session_id}"
+        resp = await self.http.delete(path, headers=self._request_headers())
+        if resp.status_code == 404:
+            return
+        resp.raise_for_status()
+        self._parse_json(resp, path)

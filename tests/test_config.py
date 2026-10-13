@@ -112,6 +112,15 @@ def test_native_search_defaults_off_without_opt_in(settings_for):
     assert settings_for({}).search_enabled is False
 
 
+@pytest.mark.parametrize("value,expected", [("1", True), ("true", True), ("YES", True), ("on", True), ("0", False), ("false", False), ("", False)])
+def test_delete_session_after_response_setting(settings_for, value, expected):
+    assert settings_for({"FREETOKENAPI_DELETE_SESSION_AFTER_RESPONSE": value}).delete_session_after_response is expected
+
+
+def test_delete_session_after_response_defaults_off(settings_for):
+    assert settings_for({}).delete_session_after_response is False
+
+
 def test_model_config_ttl(settings_for):
     assert settings_for({}).model_config_ttl == 300
     assert settings_for({"FREETOKENAPI_MODEL_CONFIG_TTL_SECONDS": "15"}).model_config_ttl == 15

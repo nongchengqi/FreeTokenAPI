@@ -392,6 +392,7 @@ async def root():
         "adapter_features": [
             "responses_namespace_tools", "messages_inline_instructions", "chat_completions_developer",
             "qwen_chat_attachments", "native_web_search", "agent_tool_continuation", "deepseek_model_configs", "deepseek_file_parse_recovery",
+            "delete_session_after_response",
         ],
     }
 
@@ -1136,6 +1137,75 @@ async def _stream_guard(gen, model: str):
         await close_iterator(gen)
 
 
+def _session_id_from_sse(item: Any) -> str | None:
+    if not isinstance(item, str):
+        return None
+    for line in item.splitlines():
+        if not line.startswith("data: "):
+            continue
+        raw = line[6:]
+        if raw == "[DONE]":
+            continue
+        try:
+            payload = json.loads(raw)
+        except (TypeError, ValueError):
+            continue
+        session_id = payload.get("session_id") if isinstance(payload, dict) else None
+        if isinstance(session_id, str) and session_id:
+            return session_id
+    return None
+
+
+async def _delete_upstream_session(pool: AccountPool, account: Any, session_key: str) -> None:
+    session, related_keys = account.sessions.forget_related(session_key)
+    for key in related_keys or [session_key]:
+        pool.forget(key)
+        pool.forget_context(key)
+    if session is None:
+        return
+    try:
+        async with account_lock(account.sem):
+            await account.client.delete_session(session.id)
+        log.info("%s web session deleted after response", pool.label)
+    except Exception as exc:
+        # The answer has already been delivered (or the stream disconnected).
+        # Cleanup failures must not replace it with an API error.
+        log.warning("%s web session cleanup failed: %s", pool.label, exc)
+
+
+async def _cleanup_stream(gen, pool: AccountPool, account: Any, existing_sid: str | None):
+    before = account.sessions.keys()
+    returned_sid: str | None = None
+    try:
+        async for item in gen:
+            returned_sid = _session_id_from_sse(item) or returned_sid
+            yield item
+    finally:
+        await close_iterator(gen)
+        candidates = [returned_sid] if returned_sid else list(account.sessions.keys() - before)
+        if not candidates and existing_sid:
+            candidates = [existing_sid]
+        for session_key in candidates:
+            if session_key:
+                await _delete_upstream_session(pool, account, session_key)
+
+
+async def _collect_with_cleanup(call, pool: AccountPool, account: Any, existing_sid: str | None) -> Any:
+    before = account.sessions.keys()
+    result: Any = None
+    try:
+        result = await call
+        return result
+    finally:
+        returned_sid = result.get("session_id") if isinstance(result, dict) else None
+        candidates = [returned_sid] if returned_sid else list(account.sessions.keys() - before)
+        if not candidates and existing_sid:
+            candidates = [existing_sid]
+        for session_key in candidates:
+            if session_key:
+                await _delete_upstream_session(pool, account, session_key)
+
+
 async def _chat_completions_deepseek(req: ChatCompletionRequest) -> Any:
     pool: AccountPool = app.state.pool
     if pool is None:
@@ -1199,14 +1269,20 @@ async def _chat_completions_deepseek(req: ChatCompletionRequest) -> Any:
         "user": getattr(req, "user", None),
     }
     if req.stream:
+        stream = _stream_guard(_stream_openai(lock=account.sem, **common), req.model)
+        if settings.delete_session_after_response:
+            stream = _cleanup_stream(stream, pool, account, existing_sid)
         return StreamingResponse(
-            _stream_guard(_stream_openai(lock=account.sem, **common), req.model),
+            stream,
             media_type="text/event-stream",
             headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
         )
 
     try:
-        return await _collect_non_stream(lock=account.sem, **common)
+        call = _collect_non_stream(lock=account.sem, **common)
+        if settings.delete_session_after_response:
+            return await _collect_with_cleanup(call, pool, account, existing_sid)
+        return await call
     except AccountPoolBusy:
         raise HTTPException(429, "all accounts are busy, try again later") from None
 
@@ -1246,14 +1322,20 @@ async def _chat_completions_qwen(req: ChatCompletionRequest) -> Any:
     if files:
         common["files"] = files
     if req.stream:
+        stream = _stream_guard(qwen_api.stream_openai(lock=account.sem, **common), req.model)
+        if settings.delete_session_after_response:
+            stream = _cleanup_stream(stream, pool, account, existing_sid)
         return StreamingResponse(
-            _stream_guard(qwen_api.stream_openai(lock=account.sem, **common), req.model),
+            stream,
             media_type="text/event-stream",
             headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
         )
 
     try:
-        return await qwen_api.collect_non_stream(lock=account.sem, **common)
+        call = qwen_api.collect_non_stream(lock=account.sem, **common)
+        if settings.delete_session_after_response:
+            return await _collect_with_cleanup(call, pool, account, existing_sid)
+        return await call
     except AccountPoolBusy:
         raise HTTPException(429, "all accounts are busy, try again later") from None
 
