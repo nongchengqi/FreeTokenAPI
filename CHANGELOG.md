@@ -4,6 +4,7 @@
 
 ### Changed
 
+- Add Qwen web-style access-token renewal through the `auth.qwen.ai` refresh session, including proactive expiry checks, one retry after unauthorized responses and coalesced concurrent refreshes.
 - Align DeepSeek web headers with client 2.10.0, including the current browser identity and local timezone offset.
 - Align Qwen with web frontend 0.3.60: current completion envelope, thinking modes, search conversation mode, upload protocol marker and public fallback model list.
 - Detect Qwen's Baxia `FAIL_SYS_USER_VALIDATE` response as a non-retryable browser-verification requirement instead of repeatedly treating it as an upstream 502.

@@ -21,6 +21,7 @@ def test_defaults(settings_for):
     assert s.port == 8000
     assert s.deepseek_tokens == []
     assert s.qwen_tokens == []
+    assert s.qwen_refresh_tokens == []
     assert s.timeout == 60.0
     assert s.acquire_timeout is None
     assert s.session_cache_size == 128
@@ -81,6 +82,10 @@ def test_deepseek_tokens_comma(settings_for):
 
 def test_qwen_tokens_comma(settings_for):
     assert settings_for({"QWEN_TOKENS": "x , y"}).qwen_tokens == ["x", "y"]
+
+
+def test_qwen_refresh_tokens_comma(settings_for):
+    assert settings_for({"QWEN_REFRESH_TOKENS": "r1 , r2"}).qwen_refresh_tokens == ["r1", "r2"]
 
 
 def test_empty_tokens(settings_for):

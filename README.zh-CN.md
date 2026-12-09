@@ -31,6 +31,7 @@ FreeTokenAPI 是一个**轻量化本地 API 适配器**，把你自己的 **Deep
 ```dotenv
 DEEPSEEK_TOKENS=
 QWEN_TOKENS=
+QWEN_REFRESH_TOKENS=
 FREETOKENAPI_HOST=127.0.0.1
 FREETOKENAPI_PORT=8000
 FREETOKENAPI_TIMEOUT=60
@@ -43,7 +44,7 @@ FREETOKENAPI_DELETE_SESSION_AFTER_RESPONSE=0
 登录网页，打开开发者工具 → Network，发送一条消息并查看请求：
 
 - DeepSeek：取 `Authorization: Bearer …` 中 **Bearer 后面的值**。
-- Qwen：取 `chat.qwen.ai` 的 `token` Cookie，或对应 Bearer Token。
+- Qwen：`QWEN_TOKENS` 填请求中的 Bearer Token；建议同时把 `auth.qwen.ai` 的 `refresh_token` Cookie 值填入 `QWEN_REFRESH_TOKENS`，服务会像网页一样在到期前或收到未授权响应时自动刷新。也可只填 `QWEN_REFRESH_TOKENS`，由服务启动时获取 access token。
 - 不要复制整行请求头、整串 Cookie，也不要使用官方开放平台 API Key。
 
 **网页登录 Token 只放本机 `.env`，不要填到 Pi、截图或仓库里。** 系统环境变量优先于 `.env`；改配置后需要重启服务。
@@ -318,6 +319,7 @@ Responses 历史仅在进程内存中，可过期或被淘汰；重启后旧 `pr
 | `FREETOKENAPI_HOST` | `127.0.0.1` | 仅建议回环监听 |
 | `FREETOKENAPI_PORT` | `8000` | 端口 |
 | `FREETOKENAPI_TIMEOUT` | `60` | 上游 HTTP 超时，不是整次生成总时限 |
+| `QWEN_REFRESH_TOKENS` | 空 | Qwen `auth.qwen.ai` 的 refresh_token；多账号顺序与 `QWEN_TOKENS` 对齐 |
 | `FREETOKENAPI_FILE_PARSE_TIMEOUT_SECONDS` | `300` | DeepSeek 整批附件准备总时限，包含有限重试 |
 | `FREETOKENAPI_MODEL_CONFIG_TTL_SECONDS` | `300` | 每账号 DeepSeek 能力缓存有效秒数；`0` 每次刷新 |
 | `FREETOKENAPI_SEARCH_ENABLED` | `0` | 默认原生搜索开关 |

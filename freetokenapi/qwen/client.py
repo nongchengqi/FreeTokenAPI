@@ -1,9 +1,11 @@
 from __future__ import annotations
 
 import asyncio
+import base64
 import copy
 import datetime
 import hashlib
+import json
 import logging
 import time
 import uuid
@@ -15,6 +17,7 @@ import httpx
 log = logging.getLogger("freetokenapi.qwen")
 
 BASE_URL = "https://chat.qwen.ai"
+AUTH_BASE_URL = "https://auth.qwen.ai"
 
 WEB_VERSION = "0.3.60"
 
@@ -65,11 +68,14 @@ class QwenClient:
     def __init__(
         self,
         token: str | None = None,
+        refresh_token: str | None = None,
         timeout: float = 60.0,
     ) -> None:
         self.token = token
+        self.refresh_token = refresh_token
         self.timeout = timeout
         self.user_id: str | None = None
+        self._refresh_lock = asyncio.Lock()
         self._upload_lock = asyncio.Lock()
         self._uploads: OrderedDict[str, tuple[float, dict]] = OrderedDict()
         headers = {
@@ -86,9 +92,111 @@ class QwenClient:
         )
         if token:
             self.http.cookies.set("token", token, domain="chat.qwen.ai", path="/")
+        auth_headers = {
+            "User-Agent": USER_AGENT,
+            "Accept": "application/json, text/plain, */*",
+            "Accept-Language": COMMON_HEADERS["Accept-Language"],
+            "Origin": BASE_URL,
+            "Referer": BASE_URL + "/",
+            "source": "web",
+            "version": WEB_VERSION,
+            "x-request-origin": BASE_URL,
+        }
+        self.auth_http = httpx.AsyncClient(
+            base_url=AUTH_BASE_URL,
+            headers=auth_headers,
+            timeout=httpx.Timeout(timeout),
+            follow_redirects=True,
+        )
+        if refresh_token:
+            self.auth_http.cookies.set("refresh_token", refresh_token, domain="auth.qwen.ai", path="/")
 
     async def aclose(self) -> None:
-        await self.http.aclose()
+        await asyncio.gather(self.http.aclose(), self.auth_http.aclose())
+
+    @staticmethod
+    def _token_expiry(token: str | None) -> int | None:
+        if not token:
+            return None
+        try:
+            payload = token.split(".")[1]
+            payload += "=" * (-len(payload) % 4)
+            data = json.loads(base64.urlsafe_b64decode(payload))
+            exp = data.get("exp")
+            return int(exp) if isinstance(exp, (int, float)) else None
+        except (IndexError, ValueError, TypeError, json.JSONDecodeError):
+            return None
+
+    def _set_access_token(self, token: str) -> None:
+        self.token = token
+        self.http.headers["Authorization"] = f"Bearer {token}"
+        self.http.cookies.set("token", token, domain="chat.qwen.ai", path="/")
+
+    @staticmethod
+    def _auth_error_response(resp: httpx.Response) -> bool:
+        if resp.status_code in (401, 403):
+            return True
+        content_type = getattr(resp, "headers", {}).get("content-type", "")
+        if "json" not in content_type:
+            return False
+        try:
+            payload = resp.json()
+        except (ValueError, httpx.ResponseNotRead):
+            return False
+        data = payload.get("data") if isinstance(payload, dict) else None
+        error = payload.get("error") if isinstance(payload, dict) else None
+        code = data.get("code") if isinstance(data, dict) else None
+        if code is None and isinstance(error, dict):
+            code = error.get("code")
+        if code is None and isinstance(payload, dict):
+            code = payload.get("code")
+        return str(code).lower() in {"unauthorized", "invalid token", "forbidden", "not_login", "not login"}
+
+    async def refresh_access_token(self, force: bool = False) -> bool:
+        if not self.refresh_token:
+            return False
+        observed_token = self.token
+        expiry = self._token_expiry(observed_token)
+        if not force and observed_token and (expiry is None or expiry > time.time() + 60):
+            return True
+        async with self._refresh_lock:
+            if force and self.token and self.token != observed_token:
+                return True
+            expiry = self._token_expiry(self.token)
+            if not force and self.token and (expiry is None or expiry > time.time() + 60):
+                return True
+            try:
+                resp = await self.auth_http.get(
+                    "/api/v2/auths/refresh",
+                    headers=self._request_headers({"x-request-origin": BASE_URL}),
+                )
+                if resp.status_code != 200:
+                    log.warning("qwen token refresh failed: HTTP %d", resp.status_code)
+                    return False
+                payload = resp.json()
+            except (httpx.HTTPError, ValueError) as exc:
+                log.warning("qwen token refresh failed: %s", exc)
+                return False
+            data = payload.get("data") if isinstance(payload, dict) else None
+            token = data.get("access_token") if isinstance(data, dict) else None
+            if not isinstance(token, str) or not token:
+                log.warning("qwen token refresh failed: response has no access_token")
+                return False
+            rotated = data.get("refresh_token") if isinstance(data, dict) else None
+            if not isinstance(rotated, str) or not rotated:
+                rotated = next(
+                    (cookie.value for cookie in self.auth_http.cookies.jar if cookie.name == "refresh_token"),
+                    None,
+                )
+            if isinstance(rotated, str) and rotated:
+                self.refresh_token = rotated
+                self.auth_http.cookies.set("refresh_token", rotated, domain="auth.qwen.ai", path="/")
+            self._set_access_token(token)
+            log.info("qwen access token refreshed")
+            return True
+
+    async def _ensure_access_token(self) -> None:
+        await self.refresh_access_token(force=False)
 
     @staticmethod
     def _request_headers(headers: dict | None = None) -> dict:
@@ -121,16 +229,25 @@ class QwenClient:
         return self._biz(payload)
 
     async def _post(self, path: str, json_body: dict | None = None, params: dict | None = None, headers: dict | None = None) -> dict:
+        await self._ensure_access_token()
         resp = await self.http.post(path, json=json_body, params=params, headers=self._request_headers(headers))
+        if self._auth_error_response(resp) and await self.refresh_access_token(force=True):
+            resp = await self.http.post(path, json=json_body, params=params, headers=self._request_headers(headers))
         return self._parse_json(resp, path)
 
     async def _get(self, path: str, params: dict | None = None, headers: dict | None = None) -> dict:
+        await self._ensure_access_token()
         resp = await self.http.get(path, params=params, headers=self._request_headers(headers))
+        if self._auth_error_response(resp) and await self.refresh_access_token(force=True):
+            resp = await self.http.get(path, params=params, headers=self._request_headers(headers))
         return self._parse_json(resp, path)
 
     async def check_auth(self) -> bool:
         try:
+            await self._ensure_access_token()
             resp = await self.http.get("/api/v1/auths/", headers=self._request_headers())
+            if self._auth_error_response(resp) and await self.refresh_access_token(force=True):
+                resp = await self.http.get("/api/v1/auths/", headers=self._request_headers())
             if resp.status_code != 200:
                 return False
             payload = resp.json()
@@ -200,6 +317,7 @@ class QwenClient:
         chat_type: str = "t2t",
         files: list[dict] | None = None,
     ) -> httpx.Response:
+        await self._ensure_access_token()
         log.debug("qwen completion start session=%s model=%s chat_type=%s", chat_session_id, model, chat_type)
         ts = int(datetime.datetime.now().timestamp())
         user_fid = new_uuid()
@@ -241,14 +359,23 @@ class QwenClient:
             "X-Accel-Buffering": "no",
             "Referer": f"{BASE_URL}/c/{chat_session_id}",
         }
-        req = self.http.build_request(
-            "POST",
-            "/api/v2/chat/completions",
-            params={"chat_id": chat_session_id},
-            json=body,
-            headers=self._request_headers(headers),
-        )
-        return await self.http.send(req, stream=True)
+        async def send() -> httpx.Response:
+            req = self.http.build_request(
+                "POST",
+                "/api/v2/chat/completions",
+                params={"chat_id": chat_session_id},
+                json=body,
+                headers=self._request_headers(headers),
+            )
+            return await self.http.send(req, stream=True)
+
+        resp = await send()
+        if "json" in getattr(resp, "headers", {}).get("content-type", ""):
+            await resp.aread()
+        if self._auth_error_response(resp) and await self.refresh_access_token(force=True):
+            await resp.aclose()
+            resp = await send()
+        return resp
 
     async def stop_stream(self, chat_session_id: str, response_id: str | None) -> None:
         await self._post(

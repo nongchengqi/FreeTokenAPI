@@ -114,6 +114,30 @@ async def test_headers_and_cookie_with_token():
     await client.aclose()
 
 
+async def test_refresh_access_token_updates_bearer():
+    client = QwenClient(token="old", refresh_token="refresh")
+    resp = SimpleNamespace(status_code=200)
+    resp.json = MagicMock(return_value={"success": True, "data": {"access_token": "new"}})
+    client.auth_http.get = AsyncMock(return_value=resp)
+    assert await client.refresh_access_token(force=True)
+    assert client.token == "new"
+    assert client.http.headers["Authorization"] == "Bearer new"
+    await client.aclose()
+
+
+async def test_get_refreshes_and_retries_unauthorized():
+    client = QwenClient(token="old", refresh_token="refresh")
+    unauthorized = SimpleNamespace(status_code=200, headers={"content-type": "application/json"})
+    unauthorized.json = MagicMock(return_value={"success": False, "data": {"code": "Unauthorized"}})
+    ok = SimpleNamespace(status_code=200, headers={"content-type": "application/json"})
+    ok.json = MagicMock(return_value={"success": True, "data": {"value": 1}})
+    client.http.get = AsyncMock(side_effect=[unauthorized, ok])
+    client.refresh_access_token = AsyncMock(side_effect=[True, True])
+    assert await client._get("/test") == {"value": 1}
+    assert client.http.get.await_count == 2
+    await client.aclose()
+
+
 async def test_no_token():
     client = QwenClient()
     assert client.token is None

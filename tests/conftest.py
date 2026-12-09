@@ -9,5 +9,6 @@ os.environ["FREETOKENAPI_HUMAN_DELAY_MAX"] = "0"
 for _key in (
     "DEEPSEEK_TOKENS",
     "QWEN_TOKENS",
+    "QWEN_REFRESH_TOKENS",
 ):
     os.environ[_key] = ""

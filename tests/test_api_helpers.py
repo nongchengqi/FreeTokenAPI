@@ -876,7 +876,7 @@ def test_chat_deepseek_attachment_via_endpoint():
     acct.client.upload_file.assert_awaited_once()
 
 
-def _patch_creds(ds_tokens=None, qwen_tokens=None, cache=True):
+def _patch_creds(ds_tokens=None, qwen_tokens=None, qwen_refresh_tokens=None, cache=True):
     from contextlib import ExitStack
 
     from freetokenapi.deepseek.client import DeepSeekClient as DSC
@@ -886,6 +886,7 @@ def _patch_creds(ds_tokens=None, qwen_tokens=None, cache=True):
     for patch_cm in (
         patch.object(settings, "deepseek_tokens", ds_tokens or []),
         patch.object(settings, "qwen_tokens", qwen_tokens or []),
+        patch.object(settings, "qwen_refresh_tokens", qwen_refresh_tokens or []),
         patch.object(settings, "cache_enabled", cache),
         patch.object(DSC, "check_auth", new=AsyncMock(return_value=True)),
         patch.object(QC, "check_auth", new=AsyncMock(return_value=True)),
@@ -928,6 +929,15 @@ def test_qwen_tokens_ok():
             assert app.state.qwen_pool is not None
             assert len(app.state.qwen_pool.accounts) == 1
             assert app.state.qwen_models
+
+
+@pytest.mark.usefixtures("reset_app_state")
+def test_qwen_refresh_token_only_ok():
+    with _patch_creds(qwen_refresh_tokens=["refresh"]):
+        with TestClient(app):
+            client = app.state.qwen_pool.accounts[0].client
+            assert client.token is None
+            assert client.refresh_token == "refresh"
 
 
 @pytest.mark.usefixtures("reset_app_state")

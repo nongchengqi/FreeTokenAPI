@@ -18,6 +18,7 @@ def project_dir(monkeypatch, tmp_path):
     monkeypatch.setattr(launcher.sys, "path", list(launcher.sys.path))
     monkeypatch.delenv("DEEPSEEK_TOKENS", raising=False)
     monkeypatch.delenv("QWEN_TOKENS", raising=False)
+    monkeypatch.delenv("QWEN_REFRESH_TOKENS", raising=False)
     return tmp_path
 
 
@@ -52,7 +53,7 @@ def test_existing_env_is_not_overwritten(project_dir):
     assert env_file.read_text(encoding="utf-8") == "QWEN_TOKENS=keep-me\n"
 
 
-@pytest.mark.parametrize("key", ["DEEPSEEK_TOKENS", "QWEN_TOKENS"])
+@pytest.mark.parametrize("key", ["DEEPSEEK_TOKENS", "QWEN_TOKENS", "QWEN_REFRESH_TOKENS"])
 def test_environment_credentials_do_not_require_env_file(project_dir, monkeypatch, key):
     monkeypatch.setenv(key, "test-token")
     launcher.ensure_env()
@@ -181,8 +182,9 @@ def test_shipped_env_template_has_safe_defaults():
     values = dotenv_values(template)
     assert values["DEEPSEEK_TOKENS"] == ""
     assert values["QWEN_TOKENS"] == ""
+    assert values["QWEN_REFRESH_TOKENS"] == ""
     assert values["FREETOKENAPI_HOST"] == "127.0.0.1"
     assert values["FREETOKENAPI_PORT"] == "8000"
     assert values["FREETOKENAPI_TIMEOUT"] == "60"
     assert values["FREETOKENAPI_DELETE_SESSION_AFTER_RESPONSE"] == "0"
-    assert all(key.startswith("FREETOKENAPI_") or key in {"DEEPSEEK_TOKENS", "QWEN_TOKENS"} for key in values)
+    assert all(key.startswith("FREETOKENAPI_") or key in {"DEEPSEEK_TOKENS", "QWEN_TOKENS", "QWEN_REFRESH_TOKENS"} for key in values)

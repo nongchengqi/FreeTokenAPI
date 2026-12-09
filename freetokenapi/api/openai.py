@@ -12,6 +12,7 @@ import time
 import uuid
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
+from itertools import zip_longest
 from pathlib import Path
 from typing import Any, Literal
 
@@ -267,9 +268,9 @@ async def lifespan(app: FastAPI):
                     )
                 )
             log.info("deepseek accounts ready: %d", len(accounts))
-        if settings.qwen_tokens:
-            for i, token in enumerate(settings.qwen_tokens):
-                qw_client = QwenClient(token=token, timeout=settings.timeout)
+        if settings.qwen_tokens or settings.qwen_refresh_tokens:
+            for i, (token, refresh_token) in enumerate(zip_longest(settings.qwen_tokens, settings.qwen_refresh_tokens)):
+                qw_client = QwenClient(token=token, refresh_token=refresh_token, timeout=settings.timeout)
                 if not await qw_client.check_auth():
                     log.warning("qwen token #%d invalid/expired, skipping", i)
                     await qw_client.aclose()
@@ -281,7 +282,7 @@ async def lifespan(app: FastAPI):
                         session_cache_size=settings.session_cache_size,
                         ttl=settings.session_ttl,
                         store=qwen_session_store,
-                        stable_id=_token_stable_id(token),
+                        stable_id=_token_stable_id(refresh_token or token),
                     )
                 )
             log.info("qwen accounts ready: %d", len(qwen_accounts))
@@ -310,7 +311,7 @@ async def lifespan(app: FastAPI):
             app.state.qwen_pool = None
             app.state.qwen_models = []
         if not accounts and not qwen_accounts:
-            raise RuntimeError("no valid credentials: set DEEPSEEK_TOKENS or QWEN_TOKENS")
+            raise RuntimeError("no valid credentials: set DEEPSEEK_TOKENS, QWEN_TOKENS, or QWEN_REFRESH_TOKENS")
         yield
     finally:
         for ds_acct in accounts:

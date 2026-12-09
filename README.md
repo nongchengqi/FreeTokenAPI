@@ -33,6 +33,7 @@ Copy [.env.example](.env.example) to `.env` **only if `.env` does not already ex
 ```dotenv
 DEEPSEEK_TOKENS=
 QWEN_TOKENS=
+QWEN_REFRESH_TOKENS=
 FREETOKENAPI_HOST=127.0.0.1
 FREETOKENAPI_PORT=8000
 FREETOKENAPI_TIMEOUT=60
@@ -45,7 +46,7 @@ Use comma-separated tokens for multiple accounts. Leave the unused provider empt
 To obtain a token, sign into the web app, open browser developer tools → **Network**, send a message, and inspect that request:
 
 - **DeepSeek:** copy only the value after `Bearer ` in the `Authorization` header.
-- **Qwen:** use the `token` cookie for `chat.qwen.ai`, or the corresponding Bearer token.
+- **Qwen:** put the request's Bearer token in `QWEN_TOKENS`. Also putting the `refresh_token` cookie from `auth.qwen.ai` in `QWEN_REFRESH_TOKENS` is recommended: the service then refreshes the short-lived access token before expiry or after an unauthorized response, like the web app. You may configure only `QWEN_REFRESH_TOKENS` and let startup obtain the access token.
 - Do not paste the entire header, a whole Cookie string, or an official developer-platform API key.
 
 **Keep these login tokens in your local `.env`, not in Pi, screenshots, or a repository.** Environment variables take precedence over `.env`. Restart the service after configuration changes.

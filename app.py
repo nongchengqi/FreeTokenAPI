@@ -13,13 +13,13 @@ def ensure_env() -> None:
     env_file = ROOT / ".env"
     if env_file.exists():
         return
-    if os.environ.get("DEEPSEEK_TOKENS", "").strip() or os.environ.get("QWEN_TOKENS", "").strip():
+    if any(os.environ.get(key, "").strip() for key in ("DEEPSEEK_TOKENS", "QWEN_TOKENS", "QWEN_REFRESH_TOKENS")):
         return
     example = ROOT / ".env.example"
     if example.exists():
         shutil.copyfile(example, env_file)
         print("已从 .env.example 创建 .env。")
-        print("请填入 DEEPSEEK_TOKENS 或 QWEN_TOKENS，然后重新启动。")
+        print("请填入 DEEPSEEK_TOKENS、QWEN_TOKENS 或 QWEN_REFRESH_TOKENS，然后重新启动。")
         sys.exit(1)
     print("找不到 .env 或 .env.example，请参照 README.md 创建配置。", file=sys.stderr)
     sys.exit(1)
@@ -50,9 +50,9 @@ def main() -> None:
     from freetokenapi.config import settings
     from freetokenapi.logging import uvicorn_log_config
 
-    if not settings.deepseek_tokens and not settings.qwen_tokens:
-        print("尚未配置网页登录 Token：请编辑 .env，至少填写 DEEPSEEK_TOKENS / QWEN_TOKENS 其中一项。", file=sys.stderr)
-        print("获取方法见 README.md；只填 Authorization 中 Bearer 后面的部分。", file=sys.stderr)
+    if not settings.deepseek_tokens and not settings.qwen_tokens and not settings.qwen_refresh_tokens:
+        print("尚未配置网页登录 Token：请编辑 .env，填写 DEEPSEEK_TOKENS、QWEN_TOKENS 或 QWEN_REFRESH_TOKENS。", file=sys.stderr)
+        print("获取方法见 README.md；Qwen 自动刷新应填写 auth.qwen.ai 的 refresh_token Cookie 值。", file=sys.stderr)
         sys.exit(1)
 
     if settings.deepseek_tokens and shutil.which("node") is None:
