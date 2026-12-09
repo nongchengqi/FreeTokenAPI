@@ -1125,6 +1125,92 @@ async def test_stream_input_exceeds_http_continues():
     assert joined.rstrip().endswith("data: [DONE]")
 
 
+@pytest.mark.parametrize(
+    ("status", "detail", "expected"),
+    [
+        (404, "gone", True),
+        (502, "DeepSeek error 1: invalid chat session id", True),
+        (502, "DeepSeek error 1: another upstream error", False),
+    ],
+)
+def test_is_stale_session_error(status, detail, expected):
+    assert openai_mod._is_stale_session_error(openai_mod.HTTPException(status, detail)) is expected
+
+
+async def test_non_stream_rebuilds_invalid_chat_session():
+    acct = FakeAccount([])
+    acct.client.completion = AsyncMock(
+        side_effect=[
+            openai_mod.HTTPException(502, "DeepSeek error 1: invalid chat session id"),
+            FakeResp(sse_text=OK_SSE),
+        ]
+    )
+    acct.sessions.obtain = AsyncMock(
+        side_effect=[
+            (FakeSession("stale", "previous-message"), "s1"),
+            (FakeSession("fresh"), "s1"),
+        ]
+    )
+    acct.sessions.get.return_value = FakeSession("stale", "previous-message")
+    messages = [openai_mod.ChatMessage(role="user", content="hello")]
+
+    result = await openai_mod._collect_non_stream(
+        account=acct,
+        pool=MagicMock(),
+        existing_sid="s1",
+        lock=acct.sem,
+        prompt="hello",
+        model="deepseek-web",
+        model_type="default",
+        thinking=False,
+        search=False,
+        messages=messages,
+    )
+
+    assert result["choices"][0]["message"]["content"] == "Hi"
+    assert acct.client.completion.await_count == 2
+    assert acct.client.completion.await_args_list[1].kwargs["chat_session_id"] == "fresh"
+    acct.sessions.forget.assert_called_once_with("s1")
+
+
+async def test_stream_rebuilds_invalid_chat_session():
+    acct = FakeAccount([])
+    acct.client.completion = AsyncMock(
+        side_effect=[
+            openai_mod.HTTPException(502, "DeepSeek error 1: invalid chat session id"),
+            FakeResp(sse_text=OK_SSE),
+        ]
+    )
+    acct.sessions.obtain = AsyncMock(
+        side_effect=[
+            (FakeSession("stale", "previous-message"), "s1"),
+            (FakeSession("fresh"), "s1"),
+        ]
+    )
+    acct.sessions.get.return_value = FakeSession("stale", "previous-message")
+    messages = [openai_mod.ChatMessage(role="user", content="hello")]
+
+    gen = openai_mod._stream_openai(
+        account=acct,
+        pool=MagicMock(),
+        existing_sid="s1",
+        lock=acct.sem,
+        prompt="hello",
+        model="deepseek-web",
+        model_type="default",
+        thinking=False,
+        search=False,
+        messages=messages,
+    )
+    joined = "".join(await _collect_agen(gen))
+
+    assert '"content": "Hi"' in joined
+    assert joined.rstrip().endswith("data: [DONE]")
+    assert acct.client.completion.await_count == 2
+    assert acct.client.completion.await_args_list[1].kwargs["chat_session_id"] == "fresh"
+    acct.sessions.forget.assert_called_once_with("s1")
+
+
 async def test_non_stream_input_exceeds_http_continuation_none():
     acct = FakeAccount([])
     acct.client.completion = AsyncMock(

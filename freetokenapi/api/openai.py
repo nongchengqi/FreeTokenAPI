@@ -1419,6 +1419,7 @@ def _is_retryable_hint(rec: MessageReconstructor) -> bool:
 
 RETRYABLE_HTTP_STATUSES = {408, 425, 429, 500, 502, 503, 504}
 STALE_SESSION_STATUSES = {400, 404}
+STALE_SESSION_MESSAGES = ("invalid chat session id",)
 
 
 def _retry_delay(attempt: int) -> float:
@@ -1427,6 +1428,19 @@ def _retry_delay(attempt: int) -> float:
 
 def _is_retryable_http(exc: HTTPException) -> bool:
     return exc.status_code in RETRYABLE_HTTP_STATUSES
+
+
+def _is_stale_session_error(exc: HTTPException) -> bool:
+    if exc.status_code in STALE_SESSION_STATUSES:
+        return True
+    detail = exc.detail
+    if not isinstance(detail, str):
+        try:
+            detail = json.dumps(detail, ensure_ascii=False)
+        except (TypeError, ValueError):
+            detail = str(detail)
+    normalized = detail.casefold()
+    return any(message in normalized for message in STALE_SESSION_MESSAGES)
 
 
 def _is_context_limit(rec: MessageReconstructor) -> bool:
@@ -1832,7 +1846,7 @@ async def _collect_non_stream(
                         rec = MessageReconstructor()
                         rec.hint_error = input_hint
                         break
-                    if exc.status_code in STALE_SESSION_STATUSES and had_cached_session and not stale_rebuilt and messages is not None:
+                    if _is_stale_session_error(exc) and had_cached_session and not stale_rebuilt and messages is not None:
                         stale_rebuilt = True
                         _drop_session(pool, account, session_key)
                         try:
@@ -2010,7 +2024,7 @@ async def _stream_openai(
                     rec = MessageReconstructor()
                     rec.hint_error = input_hint
                     break
-                if exc.status_code in STALE_SESSION_STATUSES and had_cached_session and not stale_rebuilt and messages is not None:
+                if _is_stale_session_error(exc) and had_cached_session and not stale_rebuilt and messages is not None:
                     stale_rebuilt = True
                     _drop_session(pool, account, session_key)
                     try:
