@@ -1,6 +1,6 @@
 """Qwen web uploads: v2 STS grant, OSS V4 PUT, then document parsing.
 
-Wire format checked against the public Qwen web frontend 0.2.91. Storage
+Wire format checked against the public Qwen web frontend 0.3.60. Storage
 requests use a separate HTTP client: web login cookies/Authorization must never
 be sent to OSS, and redirects must not forward temporary upload credentials.
 """

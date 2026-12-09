@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import datetime
 import logging
 import time
 import uuid
@@ -17,12 +18,16 @@ BASE_URL = "https://chat.deepseek.com"
 CLIENT_HEADERS = {
     "x-client-bundle-id": "com.deepseek.chat",
     "x-client-platform": "web",
-    "x-client-version": "2.3.0",
+    "x-client-version": "2.10.0",
     "x-client-locale": "en-US",
-    "x-client-timezone-offset": "0",
 }
 
-USER_AGENT = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36"
+USER_AGENT = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/151.0.0.0 Safari/537.36"
+
+
+def timezone_offset_header() -> str:
+    offset = datetime.datetime.now().astimezone().utcoffset()
+    return str(int(offset.total_seconds())) if offset is not None else "0"
 
 
 def new_device_id() -> str:
@@ -107,6 +112,7 @@ class DeepSeekClient:
             "Origin": "https://chat.deepseek.com",
             "Accept": "*/*",
             **CLIENT_HEADERS,
+            "x-client-timezone-offset": timezone_offset_header(),
         }
         if token:
             headers["Authorization"] = f"Bearer {token}"

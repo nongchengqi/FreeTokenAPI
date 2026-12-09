@@ -35,6 +35,7 @@ FREETOKENAPI_HOST=127.0.0.1
 FREETOKENAPI_PORT=8000
 FREETOKENAPI_TIMEOUT=60
 FREETOKENAPI_SEARCH_ENABLED=1
+FREETOKENAPI_DELETE_SESSION_AFTER_RESPONSE=0
 ```
 
 多个账号用英文逗号分隔。不使用的平台留空。
@@ -267,7 +268,7 @@ FREETOKENAPI_SEARCH_ENABLED=1
 
 然后直接提问，例如：“联网查找 Python 官网当前稳定版本，并给出来源链接。”
 
-适配器传递 DeepSeek 的 `search_enabled` / Qwen 的 `auto_search`，并补充简短的能力说明，区分后端原生搜索与客户端函数工具。**搜索由厂商网页后端执行，本项目不实现搜索引擎，也不执行官方托管搜索工具。**
+适配器使用当前网页端控制方式：DeepSeek 传递 `search_enabled`，Qwen 使用 `search` 对话模式；DeepSeek 还会补充简短能力说明，区分后端原生搜索与客户端函数工具。**搜索由厂商网页后端执行，本项目不实现搜索引擎，也不执行官方托管搜索工具。**
 
 开启后即持续授权模型按需自主使用原生搜索：只要有助于完成任务，就可以主动核实事实、查找文档、比较方案、补充背景或查询最新信息，无需等待用户明确要求搜索或逐次确认，也不限于时效性问题。模型可自行调整关键词、再次搜索；仍尊重明确的不联网要求和隐私约束，客户端工具的执行权限保持不变。
 

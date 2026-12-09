@@ -195,8 +195,19 @@ async def test_completion_builds_request():
     result = await client.completion("chat1", "hi", "p1", "m", thinking=True, search=True)
     assert result is sent
     _, kwargs = client.http.build_request.call_args
-    assert kwargs["json"]["chatId"] == "chat1"
-    assert kwargs["json"]["model"] == "m"
+    assert kwargs["json"]["chat_id"] == "chat1"
+    assert set(kwargs["json"]) == {"chat_id", "parent_id", "messages", "timestamp"}
+    message = kwargs["json"]["messages"][0]
+    assert message["chat_type"] == "search"
+    assert message["sub_chat_type"] == "search"
+    assert message["content"] == "hi"
+    assert message["feature_config"] == {
+        "thinking_enabled": True,
+        "output_schema": "phase",
+        "research_mode": "normal",
+        "auto_thinking": False,
+        "thinking_mode": "Thinking",
+    }
 
 
 async def test_stop_stream():

@@ -12,13 +12,11 @@ from dataclasses import dataclass, field
 
 import httpx
 
-from ..capabilities import native_search_prompt
-
 log = logging.getLogger("freetokenapi.qwen")
 
 BASE_URL = "https://chat.qwen.ai"
 
-WEB_VERSION = "0.2.83"
+WEB_VERSION = "0.3.60"
 
 USER_AGENT = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/151.0.0.0 Safari/537.36"
 
@@ -175,7 +173,7 @@ class QwenClient:
         models = biz.get("data")
         return models if isinstance(models, list) else []
 
-    async def create_chat(self, model: str, chat_mode: str = "normal", chat_type: str = "t2t") -> str:
+    async def create_chat(self, model: str, chat_type: str = "t2t") -> str:
         started = time.monotonic()
         body = {
             "chatId": "",
@@ -183,7 +181,6 @@ class QwenClient:
             "project_id": "",
             "timestamp": int(datetime.datetime.now().timestamp() * 1000),
             "chat_type": chat_type,
-            "chat_mode": chat_mode,
         }
         biz = await self._post("/api/v2/chats/new", body)
         chat_id = biz.get("id")
@@ -207,14 +204,13 @@ class QwenClient:
         ts = int(datetime.datetime.now().timestamp())
         user_fid = new_uuid()
         response_fid = new_uuid()
+        effective_chat_type = "search" if search and chat_type == "t2t" else chat_type
         feature_config = {
             "thinking_enabled": thinking,
             "output_schema": "phase",
             "research_mode": "normal",
-            "auto_thinking": thinking,
-            "thinking_mode": "Auto" if thinking else "Manual",
-            "thinking_format": "summary",
-            "auto_search": search,
+            "auto_thinking": False,
+            "thinking_mode": "Thinking" if thinking else "Fast",
         }
         message = {
             "id": None,
@@ -222,27 +218,20 @@ class QwenClient:
             "parentId": parent_message_id,
             "childrenIds": [response_fid],
             "role": "user",
-            "content": native_search_prompt(prompt, search),
+            "content": prompt,
             "user_action": "chat",
             "files": files or [],
             "timestamp": ts,
             "models": [model],
             "model": "",
-            "chat_type": chat_type,
+            "chat_type": effective_chat_type,
             "feature_config": feature_config,
-            "extra": {"meta": {"subChatType": chat_type}},
-            "sub_chat_type": chat_type,
+            "extra": {"meta": {"subChatType": effective_chat_type}},
+            "sub_chat_type": effective_chat_type,
             "parent_id": parent_message_id,
         }
         body = {
-            "stream": True,
-            "version": "2.1",
-            "incremental_output": True,
-            "chatId": chat_session_id,
-            "parentId": parent_message_id or "",
             "chat_id": chat_session_id,
-            "chat_mode": "normal",
-            "model": model,
             "parent_id": parent_message_id,
             "messages": [message],
             "timestamp": ts,

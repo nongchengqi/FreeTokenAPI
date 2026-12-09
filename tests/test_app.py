@@ -184,4 +184,5 @@ def test_shipped_env_template_has_safe_defaults():
     assert values["FREETOKENAPI_HOST"] == "127.0.0.1"
     assert values["FREETOKENAPI_PORT"] == "8000"
     assert values["FREETOKENAPI_TIMEOUT"] == "60"
+    assert values["FREETOKENAPI_DELETE_SESSION_AFTER_RESPONSE"] == "0"
     assert all(key.startswith("FREETOKENAPI_") or key in {"DEEPSEEK_TOKENS", "QWEN_TOKENS"} for key in values)

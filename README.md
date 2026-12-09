@@ -37,6 +37,7 @@ FREETOKENAPI_HOST=127.0.0.1
 FREETOKENAPI_PORT=8000
 FREETOKENAPI_TIMEOUT=60
 FREETOKENAPI_SEARCH_ENABLED=1
+FREETOKENAPI_DELETE_SESSION_AFTER_RESPONSE=0
 ```
 
 Use comma-separated tokens for multiple accounts. Leave the unused provider empty.
@@ -271,7 +272,7 @@ FREETOKENAPI_SEARCH_ENABLED=1
 
 Ask naturally, for example: “Search the official Python website for the current stable release and cite the source.”
 
-The adapter forwards the web providers' native switches (`search_enabled` for DeepSeek and `auto_search` for Qwen), and adds a short capability hint so native search is not confused with client function tools. **Search runs on the provider's backend; this project does not run a search engine or execute a hosted search tool.**
+The adapter uses the current web-provider controls (`search_enabled` for DeepSeek and Qwen's `search` conversation mode). DeepSeek also receives a short capability hint so native search is not confused with client function tools. **Search runs on the provider's backend; this project does not run a search engine or execute a hosted search tool.**
 
 When enabled, native search has standing authorization: the model may use it proactively whenever it helps with the task, including fact-checking, documentation, comparisons, background research, and current information. It does not need an explicit search request or per-search approval, and may refine queries or search again as needed. Explicit no-search instructions and privacy constraints still apply; client-side tool permissions are unchanged.
 

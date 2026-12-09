@@ -51,7 +51,7 @@ class FakeSessionClient:
         self.counter += 1
         return SimpleNamespace(id=f"s{self.counter}")
 
-    async def create_chat(self, model="", chat_mode="normal"):
+    async def create_chat(self, model=""):
         self.counter += 1
         return f"c{self.counter}"
 

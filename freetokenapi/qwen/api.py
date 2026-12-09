@@ -153,13 +153,21 @@ async def _send_completion(client: QwenClient, session, prompt: str, model_id: s
         except json.JSONDecodeError:
             raise HTTPException(502, f"Qwen request failed: {text}") from None
         if isinstance(payload, dict):
+            ret = payload.get("ret")
+            data = payload.get("data")
+            validation_failed = isinstance(ret, list) and "FAIL_SYS_USER_VALIDATE" in ret
+            punish_url = isinstance(data, dict) and "/punish" in str(data.get("url", ""))
+            if validation_failed or punish_url:
+                raise HTTPException(
+                    403,
+                    "Qwen web verification required; open chat.qwen.ai in a browser and complete verification",
+                )
             error = payload.get("error")
             if isinstance(error, dict):
                 code = error.get("code")
                 if _is_context_limit_code(code):
                     raise ContextLimitError() from None
                 raise HTTPException(_error_status(code), error.get("message") or error.get("details") or "Qwen error")
-            data = payload.get("data")
             if isinstance(data, dict) and data.get("code"):
                 if _is_context_limit_code(data["code"]):
                     raise ContextLimitError() from None

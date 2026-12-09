@@ -56,9 +56,10 @@ async def test_native_search_policy_reaches_both_web_backends(provider, enabled)
             response = await client.completion("test-session", prompt, None, "qwen3.8-max", search=enabled)
             message = captured[-1]["messages"][0]
             actual_prompt = message["content"]
-            actual_search = message["feature_config"]["auto_search"]
+            actual_search = message["chat_type"] == "search"
         await response.aclose()
         assert actual_search is enabled
-        assert actual_prompt == native_search_prompt(prompt, enabled)
+        expected_prompt = native_search_prompt(prompt, enabled) if provider == "deepseek" else prompt
+        assert actual_prompt == expected_prompt
     finally:
         await client.aclose()

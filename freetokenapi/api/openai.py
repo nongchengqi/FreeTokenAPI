@@ -58,12 +58,6 @@ QWEN_DEFAULT_MODELS = [
         "owned_by": "qwen",
         "model_type": "chat",
     },
-    {
-        "id": "qwen3.7-max",
-        "name": "Qwen3.7-Max",
-        "owned_by": "qwen",
-        "model_type": "chat",
-    },
 ]
 
 STATUS_TO_FINISH_REASON = {

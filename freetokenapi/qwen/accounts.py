@@ -48,7 +48,7 @@ class QwenSessionRegistry(SessionRegistry):
 
     async def _create(self, **kwargs) -> QwenSession:
         model = kwargs.get("model") or ""
-        chat_id = await self._client.create_chat(model=model, chat_mode="normal")
+        chat_id = await self._client.create_chat(model=model)
         return QwenSession(id=chat_id, model=model)
 
     def _reuse(self, session: QwenSession, session_id: str, **kwargs) -> bool:

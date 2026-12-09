@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 import asyncio
 import json
 from unittest.mock import AsyncMock, MagicMock
@@ -572,6 +574,21 @@ async def test_waf_html():
         await _send(resp)
     assert excinfo.value.status_code == 502
     assert "WAF" in str(excinfo.value.detail)
+
+
+async def test_baxia_user_validation_is_non_retryable_verification_error():
+    resp = JsonResp(
+        json.dumps(
+            {
+                "ret": ["FAIL_SYS_USER_VALIDATE", "verification required"],
+                "data": {"url": "https://chat.qwen.ai/api/v2/chat/completions/punish?redacted=1"},
+            }
+        )
+    )
+    with pytest.raises(Exception) as excinfo:
+        await _send(resp)
+    assert excinfo.value.status_code == 403
+    assert "verification" in str(excinfo.value.detail).lower()
 
 
 async def test_http_status_error():

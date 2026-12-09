@@ -55,6 +55,7 @@ async def test_headers_with_token():
     assert client.http.headers["Authorization"] == "Bearer abc"
     for key in CLIENT_HEADERS:
         assert client.http.headers[key] == CLIENT_HEADERS[key]
+    assert client.http.headers["x-client-timezone-offset"].lstrip("-").isdigit()
 
 
 async def test_aclose():
