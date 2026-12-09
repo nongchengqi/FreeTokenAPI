@@ -372,8 +372,8 @@ async def test_completion_builds_request():
     assert result is sent
     _, kwargs = client.http.build_request.call_args
     assert kwargs["json"]["chat_session_id"] == "cs1"
-    assert kwargs["json"]["prompt"].endswith("\n\nhi")
-    assert "native web search is enabled" in kwargs["json"]["prompt"]
+    assert kwargs["json"]["prompt"] == "hi"
+    assert "native web search is enabled" not in kwargs["json"]["prompt"]
     assert kwargs["json"]["parent_message_id"] == "p1"
     assert kwargs["json"]["thinking_enabled"] is True
     assert kwargs["json"]["search_enabled"] is True
@@ -382,6 +382,23 @@ async def test_completion_builds_request():
     assert kwargs["headers"]["Accept"] == "text/event-stream"
     client.http.send.assert_awaited_once()
     assert client.http.send.call_args.kwargs["stream"]
+
+
+async def test_completion_injects_native_search_hint_for_new_session():
+    client = make_client()
+    client.http.build_request = MagicMock(return_value=object())
+    client.http.send = AsyncMock(return_value=SimpleNamespace(status_code=200))
+
+    await client.completion(
+        chat_session_id="cs1",
+        prompt="hi",
+        parent_message_id=None,
+        search_enabled=True,
+    )
+
+    _, kwargs = client.http.build_request.call_args
+    assert kwargs["json"]["prompt"].endswith("\n\nhi")
+    assert "native web search is enabled" in kwargs["json"]["prompt"]
 
 
 async def test_completion_no_ref_files():

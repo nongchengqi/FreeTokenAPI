@@ -357,7 +357,10 @@ class DeepSeekClient:
             "chat_session_id": chat_session_id,
             "parent_message_id": parent_message_id,
             "model_type": model_type,
-            "prompt": native_search_prompt(prompt, search_enabled),
+            # The hint is persisted in the upstream chat history, so sending it
+            # again on every continuation would duplicate it as user content.
+            # A rebuilt/new chat has no parent and receives the hint again.
+            "prompt": native_search_prompt(prompt, search_enabled and parent_message_id is None),
             "ref_file_ids": ref_file_ids or [],
             "thinking_enabled": thinking_enabled,
             "search_enabled": search_enabled,
