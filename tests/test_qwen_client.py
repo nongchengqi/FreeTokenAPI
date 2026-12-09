@@ -219,9 +219,28 @@ async def test_completion_builds_request():
     result = await client.completion("chat1", "hi", "p1", "m", thinking=True, search=True)
     assert result is sent
     _, kwargs = client.http.build_request.call_args
-    assert kwargs["json"]["chat_id"] == "chat1"
-    assert set(kwargs["json"]) == {"chat_id", "parent_id", "messages", "timestamp"}
-    message = kwargs["json"]["messages"][0]
+    body = kwargs["json"]
+    assert body["stream"] is True
+    assert body["version"] == "2.1"
+    assert body["incremental_output"] is True
+    assert body["chatId"] == body["chat_id"] == "chat1"
+    assert body["parentId"] == body["parent_id"] == "p1"
+    assert body["chat_mode"] == "normal"
+    assert body["model"] == "m"
+    assert set(body) == {
+        "stream",
+        "version",
+        "incremental_output",
+        "chatId",
+        "parentId",
+        "chat_id",
+        "parent_id",
+        "chat_mode",
+        "model",
+        "messages",
+        "timestamp",
+    }
+    message = body["messages"][0]
     assert message["chat_type"] == "search"
     assert message["sub_chat_type"] == "search"
     assert message["content"] == "hi"
@@ -231,6 +250,8 @@ async def test_completion_builds_request():
         "research_mode": "normal",
         "auto_thinking": False,
         "thinking_mode": "Thinking",
+        "thinking_format": "summary",
+        "auto_search": True,
     }
 
 

@@ -20,6 +20,7 @@ BASE_URL = "https://chat.qwen.ai"
 AUTH_BASE_URL = "https://auth.qwen.ai"
 
 WEB_VERSION = "0.3.60"
+CHAT_COMPLETION_VERSION = "2.1"
 
 USER_AGENT = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/151.0.0.0 Safari/537.36"
 
@@ -329,6 +330,8 @@ class QwenClient:
             "research_mode": "normal",
             "auto_thinking": False,
             "thinking_mode": "Thinking" if thinking else "Fast",
+            "thinking_format": "summary",
+            "auto_search": search,
         }
         message = {
             "id": None,
@@ -349,8 +352,15 @@ class QwenClient:
             "parent_id": parent_message_id,
         }
         body = {
+            "stream": True,
+            "version": CHAT_COMPLETION_VERSION,
+            "incremental_output": True,
+            "chatId": chat_session_id,
+            "parentId": parent_message_id,
             "chat_id": chat_session_id,
             "parent_id": parent_message_id,
+            "chat_mode": "normal",
+            "model": model,
             "messages": [message],
             "timestamp": ts,
         }
